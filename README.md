@@ -2,6 +2,10 @@
 
 > **Live demo: [xonesh.github.io/pq-demo](https://xonesh.github.io/pq-demo/)**. Generate a real ML-DSA-65 or SLH-DSA-SHA2-128s key, build and sign ERC-4337 v0.8 user operations, and verify them, all in your browser.
 
+[![One bit changed. Can the account tell? Watch the 24-second xOne demo](media/one-bit.jpg)](media/one-bit.mp4)
+
+**[Watch One bit changed (MP4, 24 seconds)](media/one-bit.mp4)** · See why the offline verifier accepts two original signatures and rejects both copies after a single bit changes in each.
+
 A post-quantum ERC-4337 smart-account wallet for the xOneRS devnet. The account owner is an
 ML-DSA-65 or an SLH-DSA-SHA2-128s key, and every user operation is verified on chain by an
 xOneRS verify precompile (`0x0113` or `0x0115`) instead of ECDSA.
