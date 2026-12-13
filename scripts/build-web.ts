@@ -40,7 +40,21 @@ await build({
   plugins: [bakedArtifacts],
   logLevel: "warning",
 });
-copyFileSync(join(root, "web", "index.html"), join(docs, "index.html"));
-copyFileSync(join(root, "web", "styles.css"), join(docs, "styles.css"));
+for (const asset of [
+  "index.html",
+  "styles.css",
+  "ui.js",
+  "chrome.webp",
+  "dm.woff2",
+  "space.woff2",
+  "favicon.svg",
+  "mark.svg",
+  "DM-OFL.txt",
+  "Space-OFL.txt"
+]) {
+  copyFileSync(join(root, "web", asset), join(docs, asset));
+}
+copyFileSync(join(root, "media", "one-bit.mp4"), join(docs, "one-bit.mp4"));
+copyFileSync(join(root, "LICENSE"), join(docs, "LICENSE"));
 writeFileSync(join(docs, ".nojekyll"), "");
 console.log(`docs/app.js ${(statSync(join(docs, "app.js")).size / 1024).toFixed(0)} KiB`);
