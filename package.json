@@ -1,0 +1,38 @@
+{
+  "name": "xone-pq-demo",
+  "version": "0.1.0",
+  "description": "Post-quantum ERC-4337 smart account demo for xOneRS: ML-DSA-65 and SLH-DSA-SHA2-128s verified by the 0x0113 and 0x0115 precompiles",
+  "scripts": {
+    "compile": "node scripts/compile.ts",
+    "typecheck": "tsc --noEmit -p .",
+    "build": "npm run compile && tsc -p .",
+    "test": "npm run compile && node --test --test-timeout=600000 test/*.test.ts",
+    "demo:offline": "npm run compile && node src/demo.ts --mode offline",
+    "demo:live": "node src/demo.ts --mode live"
+  },
+  "keywords": [],
+  "author": "xOneSH",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@ethereumjs/common": "^10.1.3",
+    "@ethereumjs/evm": "^10.1.3",
+    "@ethereumjs/util": "^10.1.3",
+    "@noble/hashes": "^2.5.0",
+    "@noble/post-quantum": "^0.8.0",
+    "solc": "^0.8.39",
+    "viem": "^2.58.13"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^5.9.3"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xOneSH/pq-demo.git"
+  }
+}

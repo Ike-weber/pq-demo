@@ -1,0 +1,162 @@
+// The live demo: deploy a PQ smart account with one user operation and send a transfer with another.
+import {
+  bytesToHex,
+  createPublicClient,
+  createWalletClient,
+  defineChain,
+  getAddress,
+  hexToBytes,
+  http,
+  isAddress,
+  keccak256,
+  parseEther,
+  type Address,
+  type Hex,
+} from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { entryPointAbi, factoryAbi } from "./abi.ts";
+import { packUserOpSignature } from "./precompile.ts";
+import { getScheme, type SchemeName } from "./schemes.ts";
+import {
+  BundlerClient,
+  ENTRY_POINT_V08,
+  buildUserOp,
+  encodeExecute,
+  encodeInitCode,
+  getUserOpHash,
+  type PackedUserOperation,
+} from "./userop.ts";
+
+export interface LiveConfig {
+  rpcUrl: string;
+  bundlerUrl: string;
+  entryPoint: Address;
+  factory: Address;
+  funderPrivateKey: Hex;
+  transferTo: Address;
+  transferWei: bigint;
+  salt: bigint;
+  fundWei: bigint;
+  seedHex?: Hex;
+}
+
+function need(env: Record<string, string | undefined>, key: string): string {
+  const v = env[key];
+  if (!v) throw new Error(`${key} is required in live mode (see .env.example)`);
+  return v;
+}
+
+export function readLiveConfig(env: Record<string, string | undefined>): LiveConfig {
+  const factory = need(env, "FACTORY_ADDRESS");
+  const entryPoint = env.ENTRY_POINT || ENTRY_POINT_V08;
+  const transferTo = env.TRANSFER_TO || "0x000000000000000000000000000000000000dEaD";
+  for (const [k, v] of [["FACTORY_ADDRESS", factory], ["ENTRY_POINT", entryPoint], ["TRANSFER_TO", transferTo]] as const) {
+    if (!isAddress(v)) throw new Error(`${k} is not an address`);
+  }
+  const pk = need(env, "FUNDER_PRIVATE_KEY");
+  if (!/^0x[0-9a-fA-F]{64}$/.test(pk)) throw new Error("FUNDER_PRIVATE_KEY must be 0x followed by 64 hex digits");
+  return {
+    rpcUrl: need(env, "RPC_URL"),
+    bundlerUrl: need(env, "BUNDLER_URL"),
+    entryPoint: getAddress(entryPoint),
+    factory: getAddress(factory),
+    funderPrivateKey: pk as Hex,
+    transferTo: getAddress(transferTo),
+    transferWei: BigInt(env.TRANSFER_WEI || "1"),
+    salt: BigInt(env.SALT || "0"),
+    fundWei: env.FUND_WEI ? BigInt(env.FUND_WEI) : parseEther("0.01"),
+    seedHex: env.PQ_SEED ? (env.PQ_SEED as Hex) : undefined,
+  };
+}
+
+const withMargin = (n: bigint): bigint => (n * 12n) / 10n;
+
+export async function runLiveDemo(schemeName: SchemeName, cfg: LiveConfig, log: (line: string) => void): Promise<void> {
+  const scheme = getScheme(schemeName);
+  const transport = http(cfg.rpcUrl);
+  const probe = createPublicClient({ transport });
+  const chainId = await probe.getChainId();
+  const chain = defineChain({
+    id: chainId,
+    name: "xone-devnet",
+    nativeCurrency: { name: "Native", symbol: "NATIVE", decimals: 18 },
+    rpcUrls: { default: { http: [cfg.rpcUrl] } },
+  });
+  const publicClient = createPublicClient({ chain, transport });
+  const funder = privateKeyToAccount(cfg.funderPrivateKey);
+  const wallet = createWalletClient({ account: funder, chain, transport });
+  const bundler = new BundlerClient(cfg.bundlerUrl);
+
+  for (const [what, addr] of [["EntryPoint", cfg.entryPoint], ["factory", cfg.factory]] as const) {
+    const code = await publicClient.getCode({ address: addr });
+    if (!code || code === "0x") throw new Error(`no contract code for the ${what} at ${addr}`);
+  }
+
+  const seed = cfg.seedHex ? hexToBytes(cfg.seedHex) : crypto.getRandomValues(new Uint8Array(scheme.seedBytes));
+  if (seed.length !== scheme.seedBytes) throw new Error(`PQ_SEED must be ${scheme.seedBytes} bytes for ${scheme.label}`);
+  const { publicKey, secretKey } = scheme.keygen(seed);
+  const ownerPubKeyHash = keccak256(bytesToHex(publicKey));
+  if (!cfg.seedHex) log(`new key; set PQ_SEED=${bytesToHex(seed)} to reuse this account (devnet only)`);
+
+  const factoryArgs = [scheme.contractId, ownerPubKeyHash, cfg.salt] as const;
+  const sender = await publicClient.readContract({ address: cfg.factory, abi: factoryAbi, functionName: "getAddress", args: factoryArgs });
+  log(`${scheme.label} account (counterfactual) ${sender}`);
+
+  const balance = await publicClient.getBalance({ address: sender });
+  if (balance < cfg.fundWei) {
+    const hash = await wallet.sendTransaction({ to: sender, value: cfg.fundWei - balance });
+    await publicClient.waitForTransactionReceipt({ hash });
+    log(`funded ${sender} with ${cfg.fundWei - balance} wei (tx ${hash})`);
+  }
+
+  const fees = await publicClient.estimateFeesPerGas();
+  const maxFeePerGas = fees.maxFeePerGas ?? (await publicClient.getGasPrice());
+  const maxPriorityFeePerGas = fees.maxPriorityFeePerGas ?? 0n;
+  const dummySignature = packUserOpSignature(publicKey, new Uint8Array(scheme.signatureBytes));
+
+  const send = async (label: string, initCode: Hex, callData: Hex): Promise<void> => {
+    const nonce = await publicClient.readContract({ address: cfg.entryPoint, abi: entryPointAbi, functionName: "getNonce", args: [sender, 0n] });
+    const draft = buildUserOp({
+      sender,
+      nonce,
+      initCode,
+      callData,
+      verificationGasLimit: 1_000_000n,
+      callGasLimit: 200_000n,
+      preVerificationGas: 200_000n,
+      maxFeePerGas,
+      maxPriorityFeePerGas,
+      signature: dummySignature,
+    });
+    const est = await bundler.estimateUserOperationGas(draft, cfg.entryPoint);
+    const sized: PackedUserOperation = buildUserOp({
+      sender,
+      nonce,
+      initCode,
+      callData,
+      verificationGasLimit: withMargin(est.verificationGasLimit),
+      callGasLimit: withMargin(est.callGasLimit),
+      preVerificationGas: withMargin(est.preVerificationGas),
+      maxFeePerGas,
+      maxPriorityFeePerGas,
+    });
+    const userOpHash = getUserOpHash(sized, cfg.entryPoint, chainId);
+    const signature = scheme.sign(hexToBytes(userOpHash), secretKey);
+    const signed = { ...sized, signature: packUserOpSignature(publicKey, signature) };
+    const sent = await bundler.sendUserOperation(signed, cfg.entryPoint);
+    log(`${label}: sent ${sent}`);
+    const receipt = await bundler.waitForReceipt(sent);
+    log(`${label}: ${receipt.success ? "success" : "reverted"} in tx ${receipt.receipt.transactionHash}`);
+    if (!receipt.success) throw new Error(`${label} did not succeed`);
+  };
+
+  const code = await publicClient.getCode({ address: sender });
+  if (!code || code === "0x") {
+    await send("userop #1 (deploy)", encodeInitCode(cfg.factory, scheme.contractId, ownerPubKeyHash, cfg.salt), "0x");
+  } else {
+    log("account already deployed; skipping userop #1");
+  }
+  await send("userop #2 (transfer)", "0x", encodeExecute(cfg.transferTo, cfg.transferWei));
+  const after = await publicClient.getBalance({ address: cfg.transferTo });
+  log(`recipient ${cfg.transferTo} balance: ${after} wei`);
+}
