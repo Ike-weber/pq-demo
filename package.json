@@ -8,7 +8,9 @@
     "build": "npm run compile && tsc -p .",
     "test": "npm run compile && node --test --test-timeout=600000 test/*.test.ts",
     "demo:offline": "npm run compile && node src/demo.ts --mode offline",
-    "demo:live": "node src/demo.ts --mode live"
+    "demo:live": "node src/demo.ts --mode live",
+    "build:web": "npm run compile && node scripts/build-web.ts",
+    "typecheck:web": "tsc --noEmit -p web"
   },
   "keywords": [],
   "author": "xOneSH",
@@ -25,6 +27,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
     "typescript": "^5.9.3"
   },
   "private": true,

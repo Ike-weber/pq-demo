@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>xOne Post-Quantum ERC-4337 Smart Account Demo</title>
+<meta name="description" content="Live in-browser demo of a post-quantum ERC-4337 v0.8 smart account for xOneRS. Real ML-DSA-65 (FIPS 204) and SLH-DSA-SHA2-128s (FIPS 205) keys and signatures.">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap bar">
+    <a class="brand" href="https://xone.sh"><span class="logo">x</span>One<span class="dim">.sh</span></a>
+    <nav>
+      <a href="#demo">Demo</a>
+      <a href="#schemes">Schemes</a>
+      <a href="https://github.com/xOneSH/pq-demo">GitHub</a>
+      <a href="https://xone.sh">xone.sh</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <p class="eyebrow">xOneRS devnet &middot; ERC-4337 v0.8</p>
+    <h1>Post-quantum smart account demo</h1>
+    <p class="lead">An account whose owner is a post-quantum key. Every user operation is signed with a real
+    <strong>ML-DSA-65</strong> (FIPS 204) or <strong>SLH-DSA-SHA2-128s</strong> (FIPS 205) signature and checked by an xOneRS
+    verify precompile (<code>0x0113</code> or <code>0x0115</code>) instead of ECDSA. All the cryptography below runs in your browser.</p>
+    <p class="note"><strong>Devnet and unaudited.</strong> The page uses a model of the precompile and an offline account address. It does not talk to a chain or a bundler. Do not use it with real funds.</p>
+  </section>
+
+  <section id="demo" class="panel">
+    <h2>Interactive demo</h2>
+    <div class="grid form">
+      <label>Scheme
+        <select id="scheme">
+          <option value="ml-dsa-65">ML-DSA-65 (FIPS 204, precompile 0x0113)</option>
+          <option value="slh-dsa-sha2-128s">SLH-DSA-SHA2-128s (FIPS 205, precompile 0x0115)</option>
+        </select>
+      </label>
+      <label>Recipient address
+        <input id="recipient" value="0x000000000000000000000000000000000000dEaD" spellcheck="false" autocomplete="off">
+      </label>
+      <label>Amount (XDC / ETH)
+        <input id="amount" value="0.25" inputmode="decimal" autocomplete="off">
+      </label>
+      <label>Salt (CREATE2)
+        <input id="salt" value="0" inputmode="numeric" autocomplete="off">
+      </label>
+      <label>Chain id
+        <input id="chain" value="31337" inputmode="numeric" autocomplete="off">
+      </label>
+    </div>
+    <p id="schemeInfo" class="hint"></p>
+
+    <div class="steps">
+      <button id="b1" class="btn primary">1. Generate PQ Keypair &amp; Counterfactual Account</button>
+      <button id="b2" class="btn primary" disabled>2. Build &amp; Sign ERC-4337 v0.8 UserOps</button>
+      <button id="b3" class="btn primary" disabled>3. Verify &amp; Tamper-Test</button>
+    </div>
+    <p id="status" class="status" role="status">Ready.</p>
+    <p id="error" class="error" role="alert" hidden></p>
+
+    <div id="out1" class="result" hidden>
+      <h3>1. Keypair and account</h3>
+      <dl id="kv1"></dl>
+    </div>
+    <div id="out2" class="result" hidden>
+      <h3>2. Signed user operations</h3>
+      <div id="ops"></div>
+    </div>
+    <div id="out3" class="result" hidden>
+      <h3>3. Verification and tamper test</h3>
+      <div id="verify"></div>
+    </div>
+  </section>
+
+  <section id="schemes" class="panel">
+    <h2>Supported post-quantum signature schemes</h2>
+    <h3>Table 1. Contract-callable ERC-4337 precompiles</h3>
+    <p class="hint">These two schemes verify from smart-contract code today. Input is <code>publicKey ++ signature ++ message</code>; output is 32 bytes, <code>1</code> for valid and <code>0</code> for anything else.</p>
+    <div class="scroll"><table id="t1"></table></div>
+    <h3>Table 2. Every xOneRS <code>pq-devnet</code> scheme (18 reserved ids, 17 verifiers)</h3>
+    <p class="hint">Native type <code>0x50</code> PQ transactions and <code>PqAggregate</code> bundles can use all 17 verifiers. The 18th (leanXMSS) is stateful and has none. Reserved is not active: a shipping build activates none of these ids. Sizes are in bytes; gas is the devnet base charge.</p>
+    <div class="scroll"><table id="t2"></table></div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <p>Source: <a href="https://github.com/xOneSH/pq-demo">github.com/xOneSH/pq-demo</a> &middot; <a href="https://xone.sh">xone.sh</a> &middot; MIT, Copyright (c) 2026 xOneSH</p>
+  </div>
+</footer>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

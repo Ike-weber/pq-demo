@@ -1,5 +1,7 @@
 # xone pq-demo
 
+> **Live demo: [xonesh.github.io/pq-demo](https://xonesh.github.io/pq-demo/)**. Generate a real ML-DSA-65 or SLH-DSA-SHA2-128s key, build and sign ERC-4337 v0.8 user operations, and verify them, all in your browser.
+
 A post-quantum ERC-4337 smart-account wallet for the xOneRS devnet. The account owner is an
 ML-DSA-65 or an SLH-DSA-SHA2-128s key, and every user operation is verified on chain by an
 xOneRS verify precompile (`0x0113` or `0x0115`) instead of ECDSA.
@@ -67,6 +69,24 @@ That is 3 ML-DSA sets, 2 Falcon sets, 12 SLH-DSA sets (6 SHA2, 6 SHAKE) and 1 st
 Sizes are in bytes. Base verify gas is the fixed part of `base + 6 * ceil(messageLength / 32)` and
 is a devnet placeholder for every row except the two precompiles in table 1.
 
+## Browser demo
+
+The page at <https://xonesh.github.io/pq-demo/> runs the same TypeScript as the CLI. It is bundled
+by `esbuild` from `web/main.ts`, which imports `src/schemes.ts`, `src/precompile.ts`,
+`src/userop.ts` and `src/account.ts`, along with `@noble/post-quantum` and `viem`.
+
+1. **Generate PQ Keypair & Counterfactual Account** makes a real FIPS 204 or FIPS 205 key pair,
+   shows the key generation time, a public key preview, `keccak256(publicKey)` and the
+   deterministic `CREATE2` address of `XOnePQAccount`.
+2. **Build & Sign ERC-4337 v0.8 UserOps** builds the deploy operation (nonce 0, `initCode`) and the
+   transfer operation (nonce 1, `execute`), computes each v0.8 `userOpHash`, signs it, and shows the
+   `PackedUserOperation`, the signature size, the `pk ++ sig ++ msg` precompile payload and its gas.
+3. **Verify & Tamper-Test** verifies both signatures (answer `0x00..01`, `validationData = 0`), flips one
+   signature byte, and verifies rejection (answer `0x00..00`, `validationData = 1`).
+
+The page uses a model of the precompile and an offline address. It sends nothing to a network.
+GitHub Pages serves the `docs/` folder of `main`. Rebuild it with `npm run build:web` and commit `docs/`.
+
 ## Architecture
 
 ```mermaid
@@ -114,6 +134,7 @@ Requires Node.js 24 or newer.
 npm install
 npm run build          # compile the contracts (zero warnings allowed) and type-check/emit the TypeScript
 npm test               # compile, then run all tests
+npm run build:web      # bundle the browser demo into docs/app.js (GitHub Pages source)
 npm run demo:offline                 # ML-DSA-65, no network
 node src/demo.ts --scheme slh-dsa-sha2-128s --mode offline
 npm run demo:live      # needs RPC_URL, BUNDLER_URL, FACTORY_ADDRESS, FUNDER_PRIVATE_KEY
@@ -178,7 +199,7 @@ account), and sends user operation #2 (a native transfer). It reads gas limits f
 
 ## Tests
 
-`npm test` compiles the contracts and runs 76 checks with `node --test`:
+`npm test` compiles the contracts and runs 83 checks with `node --test`:
 
 - `test/schemes.test.ts`: real key generation, signing and verification for the two schemes; exact
   key and signature sizes; the scheme registry against the table above.
@@ -192,6 +213,8 @@ account), and sends user operation #2 (a native transfer). It reads gas limits f
   idempotence, `validateUserOp` for valid and tampered operations with the two schemes, the
   EntryPoint-only checks, prefund payment, `execute`, `executeBatch`, and `receive`.
 - `test/offline.test.ts`: the offline demo for the two schemes.
+- `test/web.test.ts`: the browser demo core (keygen, sign, verify, tamper) against the offline demo, the
+  18-row scheme matrix, and the built page paths.
 
 `npm run compile` fails on any compiler warning or error.
 
@@ -199,7 +222,9 @@ account), and sends user operation #2 (a native transfer). It reads gas limits f
 
 ```
 contracts/   Solidity sources (solc 0.8.39, evm version cancun)
-scripts/     compile.ts: solc build into out/
+scripts/     compile.ts: solc build into out/; build-web.ts: esbuild bundle into docs/
+web/         browser demo source: main.ts, core.ts, matrix.ts, index.html, styles.css
+docs/        built GitHub Pages site (index.html, app.js, styles.css, .nojekyll)
 src/         schemes.ts, precompile.ts, userop.ts, account.ts, abi.ts, localevm.ts, offline.ts, live.ts, demo.ts
 test/        node:test files
 ```
