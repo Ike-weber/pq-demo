@@ -153,6 +153,9 @@ export async function runLiveDemo(schemeName: SchemeName, cfg: LiveConfig, log: 
       maxPriorityFeePerGas,
       signature: dummySignature,
     });
+    // The bundler simulates the draft during estimation, and EntryPoint makes the account pay the
+    // prefund there too (AA21 otherwise) unless the bundler can override balances on this RPC.
+    await ensurePrefund(draft);
     const est = await bundler.estimateUserOperationGas(draft, cfg.entryPoint);
     const sized: PackedUserOperation = buildUserOp({
       sender,
